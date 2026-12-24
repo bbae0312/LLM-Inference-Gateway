@@ -1,6 +1,12 @@
-# Local LLM inference gateway
+# LLM Inference Gateway
 
 An experimental FastAPI service for local LLM inference. It routes requests to a local Ollama model, limits active generations and measures performance under concurrent HTTP requests. Mock providers remain available for offline tests.
+
+## Architecture
+
+`HTTP request → bounded admission queue → provider routing → Ollama → response and metrics`
+
+The gateway limits active requests and queue size, applies per-attempt deadlines, and optionally retries through a fallback model.
 
 ## Setup
 
