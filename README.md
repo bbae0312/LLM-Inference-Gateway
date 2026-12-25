@@ -21,7 +21,7 @@ python -m unittest discover -s llm_gateway/tests -v
 
 ## Run a local model
 
-Install and start Ollama separately. The default model is `qwen3:8b`; use an installed model (see `ollama list`). The gateway uses Ollama's non-streaming [generate endpoint](https://docs.ollama.com/api/generate).
+Install and start Ollama separately. The default model is `qwen3:8b`; use an installed model (see `ollama list`). The gateway uses Ollama's streaming and non-streaming [generate endpoint](https://docs.ollama.com/api/generate).
 
 ```sh
 GATEWAY_MODE=ollama OLLAMA_MODEL=qwen3:8b python -m uvicorn llm_gateway.app:app --host 127.0.0.1 --port 8000
@@ -64,4 +64,45 @@ For offline experiments, start the service with `GATEWAY_MODE=mock` and add `--a
 
 ## Scope
 
-This is a single-process, localhost-only prototype. Admission bounds gateway requests, while the model server controls its own scheduling. An HTTP timeout may not immediately cancel upstream inference. There is no shared rate limiting, persistent metrics, authentication, streaming, batching or cache. The optional fallback shares the same Ollama server and cannot recover a server-wide outage. CI tests use mocked upstream HTTP responses and controlled asynchronous providers. Real model performance requires a separate local run.
+This is a single-process, localhost-only prototype. Admission bounds gateway requests, while the model server controls its own scheduling. An HTTP timeout may not immediately cancel upstream inference. There is no shared rate limiting, persistent metrics, authentication, batching or cache. The optional fallback shares the same Ollama server and cannot recover a server-wide outage. CI tests use mocked upstream HTTP responses and controlled asynchronous providers. Real model performance requires a separate local run.
+
+## Streaming
+
+POST /generate/stream returns Server-Sent Events (SSE).
+
+- Incremental text delivery through token events.
+- Completion metadata, TTFT, queue wait and latency.
+- Application-level error events.
+- Fallback before output, but not after partial output.
+- Shared bounded admission control.
+
+A local HTTP disconnect experiment verified slot release
+and successful recovery with a subsequent real model request.
+
+## Streaming benchmark
+
+Run with Qwen3 8B and GATEWAY_CONCURRENCY=1.
+
+    python -m llm_gateway.benchmark_stream --requests 8 --concurrency 1 2 4
+
+| Clients | Direct TTFT p50 | Gateway TTFT p50 | Direct latency p95 | Gateway latency p95 |
+|---|---:|---:|---:|---:|
+| 1 | 55.00 ms | 66.04 ms | 591.18 ms | 512.78 ms |
+| 2 | 412.93 ms | 457.82 ms | 859.10 ms | 946.90 ms |
+| 4 | 1036.76 ms | 1079.56 ms | 1559.83 ms | 1520.48 ms |
+
+Results on macOS arm64:
+
+- 48/48 streaming comparison requests succeeded.
+- 24/24 non-streaming requests succeeded.
+- 28 automated tests passed.
+- Single-client median TTFT difference: approximately 11 ms.
+- Four-client throughput: 22.74 direct vs 22.44 gateway tokens/s.
+
+These are small local experiments, not production load tests
+or isolated measurements of gateway overhead.
+
+Raw benchmark results:
+
+- [Streaming](llm_gateway/benchmarks/results/qwen3-8b-stream-v2-mac.json)
+- [Non-streaming](llm_gateway/benchmarks/results/qwen3-8b-nonstream-v2-mac.json)
