@@ -1,9 +1,13 @@
 """A local inference API with explicit mock and Ollama modes."""
 import os
+import asyncio
+import json
+from contextlib import aclosing
 from collections import Counter
 from time import perf_counter
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .limits import Admission, Overloaded
@@ -64,6 +68,7 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
             "overloaded": outcomes["overloaded"],
             "unavailable": outcomes["unavailable"],
             "rejected": outcomes["rejected"],
+            "cancelled": outcomes["cancelled"],
             "active": admission.active,
             "waiting": admission.waiting,
             "providers": dict(providers),
@@ -98,6 +103,89 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
             model=result.model, prompt_tokens=result.prompt_tokens,
             completion_tokens=result.completion_tokens, queue_ms=wait_ms,
             latency_ms=(perf_counter() - start) * 1000,
+        )
+
+
+    @app.post("/generate/stream")
+    async def generate_stream(request: GenerateRequest):
+        def event(name, data):
+            return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+        async def events():
+            outcomes["received"] += 1
+            start = perf_counter()
+            first = None
+            completed = False
+
+            try:
+                async with admission.acquire() as wait_ms:
+                    async with aclosing(router.stream(request.prompt)) as chunks:
+                        async for chunk in chunks:
+                            if chunk.text:
+                                if first is None:
+                                    first = perf_counter()
+
+                                yield event("token", {
+                                    "text": chunk.text,
+                                    "provider": chunk.provider,
+                                    "simulated": chunk.simulated,
+                                })
+
+                            if chunk.done:
+                                end = perf_counter()
+
+                                outcomes["succeeded"] += 1
+                                providers[chunk.provider] += 1
+                                completed = True
+
+                                yield event("done", {
+                                    "provider": chunk.provider,
+                                    "model": chunk.model,
+                                    "simulated": chunk.simulated,
+                                    "prompt_tokens": chunk.prompt_tokens,
+                                    "completion_tokens": chunk.completion_tokens,
+                                    "queue_ms": wait_ms,
+                                    "ttft_ms": (
+                                        (first - start) * 1000
+                                        if first is not None else None
+                                    ),
+                                    "latency_ms": (end - start) * 1000,
+                                })
+                                return
+
+            except Overloaded:
+                outcomes["overloaded"] += 1
+                yield event("error", {
+                    "code": 429,
+                    "message": "Gateway at capacity",
+                })
+
+            except AllProvidersUnavailable:
+                outcomes["unavailable"] += 1
+                yield event("error", {
+                    "code": 503,
+                    "message": "Generation unavailable or interrupted",
+                })
+
+            except ProviderRejected:
+                outcomes["rejected"] += 1
+                yield event("error", {
+                    "code": 502,
+                    "message": "Provider rejected request",
+                })
+
+            except (asyncio.CancelledError, GeneratorExit):
+                if not completed:
+                    outcomes["cancelled"] += 1
+                raise
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
         )
 
     return app

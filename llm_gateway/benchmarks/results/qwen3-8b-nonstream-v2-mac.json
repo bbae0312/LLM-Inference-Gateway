@@ -1,0 +1,281 @@
+{
+  "mode": "ollama",
+  "platform": "macOS-26.6-arm64-arm-64bit",
+  "gateway_config": {
+    "concurrency": 1,
+    "queue_size": 8,
+    "queue_timeout_seconds": 15.0,
+    "attempt_timeout_seconds": 60.0,
+    "providers": [
+      {
+        "name": "ollama:qwen3:8b",
+        "max_tokens": 128
+      }
+    ]
+  },
+  "warmup": {
+    "status": 200,
+    "latency_ms": 606.2760420027189,
+    "provider": "ollama:qwen3:8b",
+    "model": "qwen3:8b",
+    "completion_tokens": 10,
+    "queue_ms": 0.005125009920448065
+  },
+  "results": [
+    {
+      "concurrency": 1,
+      "requests": 8,
+      "successful": 8,
+      "failed": 0,
+      "status_counts": {
+        "200": 8
+      },
+      "elapsed_seconds": 3.4259032089903485,
+      "successful_requests_per_second": 2.335150619260399,
+      "p50_ms": 444.06929198885337,
+      "p95_ms": 529.3786670081317,
+      "mean_queue_ms": 0.004791629180544987,
+      "completion_tokens": 68,
+      "completion_tokens_per_second": 19.84878026371339,
+      "providers": {
+        "ollama:qwen3:8b": 8
+      },
+      "samples": [
+        {
+          "status": 200,
+          "latency_ms": 405.9088750218507,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 8,
+          "queue_ms": 0.004750007065013051
+        },
+        {
+          "status": 200,
+          "latency_ms": 529.3786670081317,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 11,
+          "queue_ms": 0.0045000051613897085
+        },
+        {
+          "status": 200,
+          "latency_ms": 445.9067920106463,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 9,
+          "queue_ms": 0.0041660096030682325
+        },
+        {
+          "status": 200,
+          "latency_ms": 315.9837080165744,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 6,
+          "queue_ms": 0.004917004844173789
+        },
+        {
+          "status": 200,
+          "latency_ms": 445.2696669904981,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 9,
+          "queue_ms": 0.00462500611320138
+        },
+        {
+          "status": 200,
+          "latency_ms": 322.85691701690666,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 6,
+          "queue_ms": 0.0050000089686363935
+        },
+        {
+          "status": 200,
+          "latency_ms": 517.2754170198459,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 10,
+          "queue_ms": 0.004832982085645199
+        },
+        {
+          "status": 200,
+          "latency_ms": 442.86891698720865,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 9,
+          "queue_ms": 0.005542009603232145
+        }
+      ]
+    },
+    {
+      "concurrency": 2,
+      "requests": 8,
+      "successful": 8,
+      "failed": 0,
+      "status_counts": {
+        "200": 8
+      },
+      "elapsed_seconds": 3.0439247080066707,
+      "successful_requests_per_second": 2.6281859005766406,
+      "p50_ms": 713.4120420232648,
+      "p95_ms": 878.3007919846568,
+      "mean_queue_ms": 322.33847375027835,
+      "completion_tokens": 68,
+      "completion_tokens_per_second": 22.339580154901448,
+      "providers": {
+        "ollama:qwen3:8b": 8
+      },
+      "samples": [
+        {
+          "status": 200,
+          "latency_ms": 357.99395802314393,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 8,
+          "queue_ms": 0.0047079811338335276
+        },
+        {
+          "status": 200,
+          "latency_ms": 878.3007919846568,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 9,
+          "queue_ms": 469.0546249912586
+        },
+        {
+          "status": 200,
+          "latency_ms": 668.4254580177367,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 9,
+          "queue_ms": 260.5323750176467
+        },
+        {
+          "status": 200,
+          "latency_ms": 743.6554170271847,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 10,
+          "queue_ms": 274.4689999963157
+        },
+        {
+          "status": 200,
+          "latency_ms": 835.91379201971,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 11,
+          "queue_ms": 345.13462500763126
+        },
+        {
+          "status": 200,
+          "latency_ms": 669.1470829828177,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 6,
+          "queue_ms": 387.6500829937868
+        },
+        {
+          "status": 200,
+          "latency_ms": 683.1686670193449,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 6,
+          "queue_ms": 391.652582999086
+        },
+        {
+          "status": 200,
+          "latency_ms": 854.8225410049781,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 9,
+          "queue_ms": 450.20979101536795
+        }
+      ]
+    },
+    {
+      "concurrency": 4,
+      "requests": 8,
+      "successful": 8,
+      "failed": 0,
+      "status_counts": {
+        "200": 8
+      },
+      "elapsed_seconds": 3.003269334003562,
+      "successful_requests_per_second": 2.663763755525535,
+      "p50_ms": 1346.8322500120848,
+      "p95_ms": 1541.5727080253419,
+      "mean_queue_ms": 824.9552135021077,
+      "completion_tokens": 68,
+      "completion_tokens_per_second": 22.641991921967044,
+      "providers": {
+        "ollama:qwen3:8b": 8
+      },
+      "samples": [
+        {
+          "status": 200,
+          "latency_ms": 360.9464160108473,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 8,
+          "queue_ms": 0.005917012458667159
+        },
+        {
+          "status": 200,
+          "latency_ms": 1541.5727080253419,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 9,
+          "queue_ms": 1138.4800410014577
+        },
+        {
+          "status": 200,
+          "latency_ms": 841.5917920065112,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 11,
+          "queue_ms": 349.24670797772706
+        },
+        {
+          "status": 200,
+          "latency_ms": 1328.280125017045,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 6,
+          "queue_ms": 1051.1038750119042
+        },
+        {
+          "status": 200,
+          "latency_ms": 1240.405999997165,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 9,
+          "queue_ms": 827.5044999900274
+        },
+        {
+          "status": 200,
+          "latency_ms": 1365.3843750071246,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 10,
+          "queue_ms": 919.2152500036173
+        },
+        {
+          "status": 200,
+          "latency_ms": 1508.6443329928443,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 6,
+          "queue_ms": 1226.3857920188457
+        },
+        {
+          "status": 200,
+          "latency_ms": 1493.4312500117812,
+          "provider": "ollama:qwen3:8b",
+          "model": "qwen3:8b",
+          "completion_tokens": 9,
+          "queue_ms": 1087.6996250008233
+        }
+      ]
+    }
+  ]
+}
