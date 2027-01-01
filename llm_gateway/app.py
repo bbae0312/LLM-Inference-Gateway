@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .limits import Admission, Overloaded, RequestBudget, RequestExpired
+from .metrics import LatencyHistogram
 from .ollama import OllamaProvider
 from .router import AllProvidersUnavailable, MockProvider, ProviderRejected, Router
 
@@ -59,6 +60,20 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
     admission = Admission(concurrency, queue_size, queue_timeout)
     outcomes = Counter()
     providers = Counter()
+    latency = {
+        "generate": {key: LatencyHistogram() for key in ("queue_ms", "latency_ms")},
+        "stream": {key: LatencyHistogram() for key in ("queue_ms", "latency_ms", "ttft_ms")},
+    }
+
+    def record_success(route, provider, **timings):
+        # Record once at completion, even after multiple provider attempts.
+        outcomes["succeeded"] += 1
+        providers[provider] += 1
+        for key, value in timings.items():
+            if value is not None:
+                latency[route][key].observe(value)
+        return timings
+
     app = FastAPI(title="LLM Gateway (local experiment)")
 
     @app.get("/health")
@@ -78,6 +93,10 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
             "active": admission.active,
             "waiting": admission.waiting,
             "providers": dict(providers),
+            "success_latency": {
+                route: {key: histogram.snapshot() for key, histogram in group.items()}
+                for route, group in latency.items()
+            },
             "config": {"concurrency": concurrency, "queue_size": queue_size,
                        "queue_timeout_seconds": queue_timeout,
                        "request_timeout_seconds": request_timeout,
@@ -110,13 +129,12 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
         except ProviderRejected:
             outcomes["rejected"] += 1
             raise HTTPException(502, "Provider rejected request") from None
-        outcomes["succeeded"] += 1
-        providers[result.provider] += 1
+        timings = record_success("generate", result.provider, queue_ms=wait_ms,
+                                 latency_ms=(perf_counter() - start) * 1000)
         return GenerateResponse(
             text=result.text, provider=result.provider, simulated=result.simulated,
             model=result.model, prompt_tokens=result.prompt_tokens,
-            completion_tokens=result.completion_tokens, queue_ms=wait_ms,
-            latency_ms=(perf_counter() - start) * 1000,
+            completion_tokens=result.completion_tokens, **timings,
         )
 
 
@@ -156,8 +174,11 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
                             if chunk.done:
                                 end = perf_counter()
 
-                                outcomes["succeeded"] += 1
-                                providers[chunk.provider] += 1
+                                timings = record_success(
+                                    "stream", chunk.provider, queue_ms=wait_ms,
+                                    latency_ms=(end - start) * 1000,
+                                    ttft_ms=(first - start) * 1000 if first is not None else None,
+                                )
                                 completed = True
 
                                 yield event("done", {
@@ -166,12 +187,7 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
                                     "simulated": chunk.simulated,
                                     "prompt_tokens": chunk.prompt_tokens,
                                     "completion_tokens": chunk.completion_tokens,
-                                    "queue_ms": wait_ms,
-                                    "ttft_ms": (
-                                        (first - start) * 1000
-                                        if first is not None else None
-                                    ),
-                                    "latency_ms": (end - start) * 1000,
+                                    **timings,
                                 })
                                 return
 
