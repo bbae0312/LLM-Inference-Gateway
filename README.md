@@ -66,6 +66,28 @@ can extend the observed response time.
 
 Connection failures, timeout, a missing model, 429 and server errors allow fallback. Other HTTP request errors return 502. When providers are exhausted before the request deadline, return 503. When admission is full or the queue wait expires, return 429. Ollama mode never substitutes a mock response.
 
+## Inspect successful request latency
+
+Run `python -m unittest discover -s llm_gateway/tests -p test_metrics.py -v`
+to exercise bucket boundaries, provider fallback, interrupted streams and
+an empty completion offline. With the service running, inspect
+`curl -s http://127.0.0.1:8000/metrics | python -m json.tool`.
+
+Under `success_latency`, `generate` and `stream` separate queue wait
+(`queue_ms`) from total gateway time (`latency_ms`, including queueing).
+Stream `ttft_ms` measures time from request handling to the first nonempty
+text chunk. Only a completed stream with text contributes a TTFT sample.
+A fallback contributes one completion. Inspect failure counters alongside
+these distributions because slow timeouts are excluded.
+
+Each metric has 15 inclusive upper bounds in milliseconds plus an overflow
+counter. `cumulative` reports counts at or below each bound. The p50 and p95
+fields give the first bound covering the nearest rank, rounded up.
+A null bound means no samples or a percentile beyond 120,000 ms. Inspect
+`count` and `overflow` to distinguish them. Each observation updates one
+counter. Snapshots accumulate counters on read. Counts reset with the app
+and retain no request text or individual samples.
+
 ## Benchmark
 
 Leave the server running. From the repository root in the virtual environment:
