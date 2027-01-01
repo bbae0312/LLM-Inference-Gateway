@@ -47,8 +47,24 @@ A real response has `simulated: false`, the provider name, model, available toke
 | GATEWAY_CONCURRENCY | 2 | maximum active requests per process |
 | GATEWAY_QUEUE_SIZE | 8 | maximum waiting requests |
 | GATEWAY_QUEUE_TIMEOUT | 15 | queue wait limit in seconds |
+| GATEWAY_REQUEST_TIMEOUT | unset | optional total queue and generation budget in seconds |
 
-Connection failures, timeout, a missing model, 429 and server errors allow fallback. Other HTTP request errors return 502. When no provider succeeds, return 503. When admission is full or the queue wait expires, return 429. Ollama mode never substitutes a mock response.
+### One deadline across providers
+
+For example, start the gateway with `GATEWAY_REQUEST_TIMEOUT=20` to give
+each request a single 20-second budget. Time in the queue, primary and
+fallback calls, and successive stream reads all consume the same budget.
+A fallback only gets the remaining time. A shorter queue timeout still
+returns 429. A shorter attempt timeout can still trigger fallback before
+the first token.
+
+On budget expiry, `/generate` returns HTTP 504. An open stream sends a
+terminal `error` event with code 504. Both increment `deadline_exceeded`
+in `/metrics`. The timer never interrupts an SSE write. The gateway checks
+elapsed time again on the next read. Cancellation and provider cleanup
+can extend the observed response time.
+
+Connection failures, timeout, a missing model, 429 and server errors allow fallback. Other HTTP request errors return 502. When providers are exhausted before the request deadline, return 503. When admission is full or the queue wait expires, return 429. Ollama mode never substitutes a mock response.
 
 ## Benchmark
 

@@ -2,7 +2,8 @@
 import os
 import asyncio
 import json
-from contextlib import aclosing
+import math
+from contextlib import AsyncExitStack, aclosing
 from collections import Counter
 from time import perf_counter
 
@@ -10,7 +11,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .limits import Admission, Overloaded
+from .limits import Admission, Overloaded, RequestBudget, RequestExpired
 from .ollama import OllamaProvider
 from .router import AllProvidersUnavailable, MockProvider, ProviderRejected, Router
 
@@ -47,7 +48,11 @@ def configured_router():
 
 
 def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
-               queue_timeout=15.0) -> FastAPI:
+               queue_timeout=15.0, request_timeout=None) -> FastAPI:
+    if request_timeout is not None and (
+        not math.isfinite(request_timeout) or request_timeout <= 0
+    ):
+        raise ValueError("request_timeout must be finite and positive")
     mode = "custom"
     if router is None:
         router, mode = configured_router()
@@ -69,11 +74,13 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
             "unavailable": outcomes["unavailable"],
             "rejected": outcomes["rejected"],
             "cancelled": outcomes["cancelled"],
+            "deadline_exceeded": outcomes["deadline_exceeded"],
             "active": admission.active,
             "waiting": admission.waiting,
             "providers": dict(providers),
             "config": {"concurrency": concurrency, "queue_size": queue_size,
                        "queue_timeout_seconds": queue_timeout,
+                       "request_timeout_seconds": request_timeout,
                        "attempt_timeout_seconds": router.attempt_timeout,
                        "providers": [{"name": provider.name,
                                       "max_tokens": getattr(provider, "max_tokens", None)}
@@ -85,8 +92,15 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
         outcomes["received"] += 1
         start = perf_counter()
         try:
-            async with admission.acquire() as wait_ms:
-                result = await router.generate(request.prompt)
+            async with RequestBudget(request_timeout).enforce():
+                async with admission.acquire() as wait_ms:
+                    result = await router.generate(request.prompt)
+        except RequestExpired:
+            outcomes["deadline_exceeded"] += 1
+            raise HTTPException(504, "Request deadline exceeded") from None
+        except asyncio.CancelledError:
+            outcomes["cancelled"] += 1
+            raise
         except Overloaded:
             outcomes["overloaded"] += 1
             raise HTTPException(429, "Gateway at capacity") from None
@@ -118,9 +132,17 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
             completed = False
 
             try:
-                async with admission.acquire() as wait_ms:
+                budget = RequestBudget(request_timeout)
+                async with AsyncExitStack() as stack:
+                    async with budget.enforce():
+                        wait_ms = await stack.enter_async_context(admission.acquire())
                     async with aclosing(router.stream(request.prompt)) as chunks:
-                        async for chunk in chunks:
+                        while True:
+                            # A timeout spanning yield can cancel the ASGI sender.
+                            async with budget.enforce():
+                                chunk = await anext(chunks, None)
+                            if chunk is None:
+                                raise AllProvidersUnavailable("Incomplete stream")
                             if chunk.text:
                                 if first is None:
                                     first = perf_counter()
@@ -152,6 +174,13 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
                                     "latency_ms": (end - start) * 1000,
                                 })
                                 return
+
+            except RequestExpired:
+                outcomes["deadline_exceeded"] += 1
+                yield event("error", {
+                    "code": 504,
+                    "message": "Request deadline exceeded",
+                })
 
             except Overloaded:
                 outcomes["overloaded"] += 1
@@ -193,4 +222,6 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
 
 app = create_app(concurrency=int(os.getenv("GATEWAY_CONCURRENCY", "2")),
                  queue_size=int(os.getenv("GATEWAY_QUEUE_SIZE", "8")),
-                 queue_timeout=float(os.getenv("GATEWAY_QUEUE_TIMEOUT", "15")))
+                 queue_timeout=float(os.getenv("GATEWAY_QUEUE_TIMEOUT", "15")),
+                 request_timeout=(float(os.environ["GATEWAY_REQUEST_TIMEOUT"])
+                                  if "GATEWAY_REQUEST_TIMEOUT" in os.environ else None))

@@ -9,6 +9,34 @@ class Overloaded(Exception):
     pass
 
 
+class RequestExpired(Exception):
+    """The shared queue and generation budget has run out."""
+
+
+class RequestBudget:
+    def __init__(self, seconds):
+        self.loop = asyncio.get_running_loop()
+        self.deadline = None if seconds is None else self.loop.time() + seconds
+
+    def check(self):
+        if self.deadline is not None and self.loop.time() >= self.deadline:
+            raise RequestExpired()
+
+    @asynccontextmanager
+    async def enforce(self):
+        """Use the same absolute cutoff for each wait, without timing out SSE writes."""
+        self.check()
+        timer = asyncio.timeout_at(self.deadline)
+        try:
+            async with timer:
+                yield
+        except TimeoutError:
+            if timer.expired():
+                raise RequestExpired() from None
+            raise
+        self.check()
+
+
 class Admission:
     def __init__(self, concurrency, queue_size, queue_timeout):
         if concurrency < 1 or queue_size < 0 or not math.isfinite(queue_timeout) or queue_timeout <= 0:
