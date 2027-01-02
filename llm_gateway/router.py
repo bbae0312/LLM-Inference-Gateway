@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import aclosing
 import math
+from time import monotonic
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
@@ -61,7 +62,7 @@ class CircuitBreaker:
             )
         self.failure_threshold = failure_threshold
         self.recovery_timeout = recovery_timeout
-        self._clock = clock or asyncio.get_running_loop().time
+        self._clock = clock or monotonic
         self._states: dict[str, _CircuitState] = {}
 
     def allow(self, provider: str) -> bool:
