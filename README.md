@@ -48,6 +48,8 @@ A real response has `simulated: false`, the provider name, model, available toke
 | GATEWAY_QUEUE_SIZE | 8 | maximum waiting requests |
 | GATEWAY_QUEUE_TIMEOUT | 15 | queue wait limit in seconds |
 | GATEWAY_REQUEST_TIMEOUT | unset | optional total queue and generation budget in seconds |
+| GATEWAY_CIRCUIT_FAILURE_THRESHOLD | 0 | transient failures before a provider circuit opens; 0 disables it |
+| GATEWAY_CIRCUIT_RECOVERY_SECONDS | 30 | cooldown before one recovery probe is allowed |
 
 ### One deadline across providers
 
@@ -66,6 +68,34 @@ can extend the observed response time.
 
 Connection failures, timeout, a missing model, 429 and server errors allow fallback. Other HTTP request errors return 502. When providers are exhausted before the request deadline, return 503. When admission is full or the queue wait expires, return 429. Ollama mode never substitutes a mock response.
 
+## Provider circuit breaker
+
+Set `GATEWAY_CIRCUIT_FAILURE_THRESHOLD` to a positive integer to isolate a
+provider after that many transient failures or attempt timeouts. The default
+of `0` preserves the original fallback behavior. An open provider is skipped
+during its cooldown, so healthy providers do not wait on a repeatedly failing
+one. After `GATEWAY_CIRCUIT_RECOVERY_SECONDS`, exactly one concurrent request
+is admitted as a half-open probe. A successful probe closes the circuit. A
+transient probe failure starts the cooldown again.
+
+Provider rejections and client cancellation do not open the circuit. A stream
+that has already emitted text still terminates with an interruption error
+instead of retrying another provider, which prevents duplicate output. The
+breaker is process-local and is intentionally not a distributed health
+coordinator.
+
+For a deterministic offline run:
+
+```sh
+GATEWAY_CIRCUIT_FAILURE_THRESHOLD=3 \
+GATEWAY_CIRCUIT_RECOVERY_SECONDS=10 \
+python -m unittest discover -s llm_gateway/tests -v
+```
+
+The tests use a fake clock and controlled providers. They verify threshold
+opening, cooldown skipping, one-probe recovery under concurrent requests, and
+no fallback after partial stream output.
+ 
 ## Inspect successful request latency
 
 Run `python -m unittest discover -s llm_gateway/tests -p test_metrics.py -v`
