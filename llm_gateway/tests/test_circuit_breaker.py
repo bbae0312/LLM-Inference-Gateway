@@ -46,6 +46,13 @@ class ScriptedProvider:
 
 
 class CircuitBreakerTests(unittest.IsolatedAsyncioTestCase):
+    def test_default_clock_does_not_require_running_loop(self):
+        router = Router(
+            (ScriptedProvider("primary", [ProviderResult("ok", "primary")]),),
+            circuit_failure_threshold=1,
+        )
+        self.assertTrue(router.circuit_breaker.allow("primary"))
+
     async def test_opens_skips_and_allows_one_concurrent_probe(self):
         clock = FakeClock()
         started = asyncio.Event()
