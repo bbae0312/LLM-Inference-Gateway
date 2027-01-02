@@ -34,8 +34,14 @@ class GenerateResponse(BaseModel):
 
 def configured_router():
     mode = os.getenv("GATEWAY_MODE", "mock")
+    circuit_failure_threshold = int(os.getenv("GATEWAY_CIRCUIT_FAILURE_THRESHOLD", "0"))
+    circuit_recovery_timeout = float(os.getenv("GATEWAY_CIRCUIT_RECOVERY_SECONDS", "30"))
     if mode == "mock":
-        return Router((MockProvider("primary"), MockProvider("backup"))), mode
+        return Router(
+            (MockProvider("primary"), MockProvider("backup")),
+            circuit_failure_threshold=circuit_failure_threshold,
+            circuit_recovery_timeout=circuit_recovery_timeout,
+        ), mode
     if mode != "ollama":
         raise ValueError("GATEWAY_MODE must be mock or ollama")
     primary = os.getenv("OLLAMA_MODEL", "qwen3:8b")
@@ -45,7 +51,12 @@ def configured_router():
         models.append(fallback)
     providers = tuple(OllamaProvider(model, max_tokens=int(os.getenv("GATEWAY_MAX_TOKENS", "128")))
                       for model in models)
-    return Router(providers, attempt_timeout=float(os.getenv("GATEWAY_ATTEMPT_TIMEOUT", "60"))), mode
+    return Router(
+        providers,
+        attempt_timeout=float(os.getenv("GATEWAY_ATTEMPT_TIMEOUT", "60")),
+        circuit_failure_threshold=circuit_failure_threshold,
+        circuit_recovery_timeout=circuit_recovery_timeout,
+    ), mode
 
 
 def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
@@ -101,6 +112,11 @@ def create_app(router: Router | None = None, *, concurrency=2, queue_size=8,
                        "queue_timeout_seconds": queue_timeout,
                        "request_timeout_seconds": request_timeout,
                        "attempt_timeout_seconds": router.attempt_timeout,
+                       "circuit_breaker": (
+                           router.circuit_breaker.snapshot()
+                           if router.circuit_breaker
+                           else {"enabled": False}
+                       ),
                        "providers": [{"name": provider.name,
                                       "max_tokens": getattr(provider, "max_tokens", None)}
                                      for provider in router.providers]},
